@@ -27,4 +27,4 @@ Do **not** create `.okf` folders under `src/*`. Catalog, transport and adapter s
 vendor/bin/pest            # recording fake bus, pins and scripted BUSY; no hardware
 ```
 
-Run it under NTS and ZTS PHP before every commit, in a fresh copy installed from Packagist only, as CI installs it: a path repository or a local copy of a dependency hides one that is not published. Suites stay hardware-free. Hardware truth: Waveshare's 4 inch (E) HAT (400 × 600 scan) on a Raspberry Pi 5 — spidev0.0, DC 25, RST 17, BUSY 24, PWR 18 — proven by watching six colour bands.
+Run it under PHP 8.4, 8.5 and 8.6 before every commit, in a fresh copy installed from Packagist only, as CI installs it. CI runs those three on Ubuntu 24.04 and nothing else: the suite talks to fakes, so another system or a thread-safe build proves nothing about the chip. Why a fresh copy: a path repository or a local copy of a dependency hides one that is not published. Suites stay hardware-free. Hardware truth: Waveshare's 4 inch (E) HAT (400 × 600 scan) on a Raspberry Pi 5 — spidev0.0, DC 25, RST 17, BUSY 24, PWR 18 — proven by watching six colour bands.
