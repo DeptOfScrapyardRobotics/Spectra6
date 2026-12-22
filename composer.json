@@ -22,9 +22,10 @@
     ],
     "require": {
         "php": "~8.4.27||^8.5.12",
-        "gpio/contracts": "^0.12.3",
+        "gpio/contracts": "^0.12.2",
         "gpio/integrated-circuits": "^0.12.0",
         "gpio/nuts-and-bolts": "^0.12.0",
+        "venusian-voyager/contracts": "^0.12.0",
         "venusian-voyager/nuts-and-bolts": "^0.12.0",
         "venusian-voyager/vessel": "^0.12.0"
     },
@@ -32,14 +33,16 @@
         "gpio/digital": "^0.12.0",
         "gpio/spi": "^0.12.0",
         "pestphp/pest": "^5",
-        "venusian-voyager/config": "^0.12.0"
+        "venusian-voyager/config": "^0.12.0",
+        "venusian-voyager/io-pools": "^0.12.0"
     },
     "suggest": {
         "ext-posi": "^0.12.0 - transmitFrom(): reading a picture in memory, such as a muxer's frame",
         "gpio/digital": "^0.12.0 - DC, RST, BUSY and PWR pins for Spectra6SPITransport",
         "gpio/spi": "^0.12.0 - SPI connections for Spectra6SPITransport",
         "microscrap/scrapyard-ftdi": "^0.12.0 - the ftdi driver: SPI and pins on an FT232H and its kin",
-        "microscrap/scrapyard-linux": "^0.12.0 - the native driver: spidev and libgpiod on Linux"
+        "microscrap/scrapyard-linux": "^0.12.0 - the native driver: spidev and libgpiod on Linux",
+        "venusian-voyager/io-pools": "^0.12.0 - the event loop attach() and on_loop put the panel on"
     },
     "autoload": {
         "psr-4": {

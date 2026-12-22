@@ -11,7 +11,8 @@ use Throwable;
 /**
  * The refresh as steps that hand control back wherever the panel is waited for. startRefresh() takes the first,
  * each refreshing() goes on as far as the panel is ready to, and refresh() takes them all. The panel rests
- * refresh_cooldown_ms between refreshes, and refuses one that comes sooner.
+ * refresh_cooldown_ms between refreshes, and refuses one that comes sooner. They are this package's own: no contract
+ * of the framework names them.
  */
 trait Spectra6RefreshSteps
 {
@@ -23,12 +24,18 @@ trait Spectra6RefreshSteps
 
     /**
      * Shows what was last sent, and waits for it: about 20 seconds. Where startRefresh() would refuse, this does
-     * nothing; readyToRefresh() says beforehand.
+     * nothing; readyToRefresh() says beforehand. On a loop it returns at once, and the loop follows the refresh.
      *
      * @throws Spectra6Exception as startRefresh() and refreshing()
      */
     public function refresh(RefreshMode $mode = RefreshMode::FULL): void
     {
+        if ($this->attached()) {
+            $this->refreshOnLoop($mode);
+
+            return;
+        }
+
         if ($this->startRefresh($mode)) {
             $this->finishRefresh();
         }
@@ -42,13 +49,7 @@ trait Spectra6RefreshSteps
      */
     public function startRefresh(RefreshMode $mode = RefreshMode::FULL): bool
     {
-        if ($mode !== RefreshMode::FULL) {
-            throw Spectra6Exception::unsupportedRefreshMode($mode);
-        }
-
-        if (! $this->hasBooted()) {
-            throw Spectra6Exception::notBooted();
-        }
+        $this->ensureCanRefresh($mode);
 
         if (! $this->readyToRefresh()) {
             return false;
@@ -104,10 +105,28 @@ trait Spectra6RefreshSteps
         }
     }
 
-    /** @throws Spectra6Exception while a refresh is running, or when the panel is not booted */
+    /** @throws Spectra6Exception for a partial refresh, which this panel does not have, or when the panel is asleep */
+    protected function ensureCanRefresh(RefreshMode $mode): void
+    {
+        if ($mode !== RefreshMode::FULL) {
+            throw Spectra6Exception::unsupportedRefreshMode($mode);
+        }
+
+        if (! $this->hasBooted()) {
+            throw Spectra6Exception::notBooted();
+        }
+    }
+
+    /**
+     * Whether a picture can be taken now. On a loop one sent during a refresh is held, so only sleep refuses it.
+     *
+     * @throws Spectra6Exception off a loop while a refresh is running, or when the panel is not booted
+     */
     protected function ensureReady(): void
     {
-        $this->ensureNotRefreshing();
+        if (! $this->attached()) {
+            $this->ensureNotRefreshing();
+        }
 
         if (! $this->hasBooted()) {
             throw Spectra6Exception::notBooted();

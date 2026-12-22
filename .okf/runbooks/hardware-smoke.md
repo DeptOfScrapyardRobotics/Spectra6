@@ -13,7 +13,7 @@ The suite stays hardware-free. A panel is proven only when someone has seen the 
 
 # App
 
-A Venusian app outside the repo with Topside, `jovian/topside-blend2d` and `jovian/topside-yuv`, `WIRED_PANEL_CIRCUIT=spectra6`, `PIXEL_MUXERS=yuv`, presentation mode `panel`, and a turned `orientation`.
+A Venusian app outside the repo with Topside, `jovian/topside-blend2d` and `jovian/topside-yuv`, Topside and the framework from Packagist, unchanged, this package the only local one, `'on_loop' => true` in its wiring config, `WIRED_PANEL_CIRCUIT=spectra6`, `PIXEL_MUXERS=yuv`, presentation mode `panel`, and a turned `orientation`.
 
 # Check
 

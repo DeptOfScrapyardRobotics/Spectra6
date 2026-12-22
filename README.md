@@ -18,9 +18,10 @@ ext-posi / ext-ftdi            1:1 system and libftdi calls
 ## Requirements
 
 - PHP 8.4.27 or newer, or 8.5.12 or newer
-- A Venusian 0.12 application with the ScrapyardIO 0.12 components `gpio/spi`, `gpio/digital` and `gpio/integrated-circuits`, and `gpio/contracts` 0.12.3
+- A Venusian 0.12 application with the ScrapyardIO 0.12 components `gpio/spi`, `gpio/digital` and `gpio/integrated-circuits`, and `gpio/contracts` 0.12.2 or newer
 - An adapter: `microscrap/scrapyard-linux` (driver `native`) or `microscrap/scrapyard-ftdi` (driver `ftdi`, FTDI MPSSE boards such as the FT232H)
 - `ext-posi` 0.12 for `transmitFrom()`, which Topside uses
+- `venusian-voyager/io-pools` 0.12 to put the panel on an event loop
 
 ## Installation
 
@@ -107,28 +108,45 @@ The controller scans 400 pixels by 600 rows. `orientation` turns the picture on 
 ## Refreshing and sleep
 
 ```php
-$panel->refresh();             // waits until the picture has changed
-
-$panel->startRefresh();        // or start it and keep your loop turning
-while ($panel->refreshing()) {
-    // your own work
-}
+$panel->transmit(0, 0, $picture);
+$panel->refresh();             // waits until the picture has changed, about 20 seconds
 
 $panel->setDisplay(false);     // deep sleep; the picture stays
 $panel->setDisplay(true);      // wakes it with a hardware reset
 ```
 
-A refresh powers the panel on, changes the picture and powers it off again. While one runs, frames and register writes throw. Sleep waits for it to finish. There is no partial refresh: `refresh(RefreshMode::PARTIAL)` throws.
+A refresh powers the panel on, changes the picture and powers it off again. While one runs, frames and register writes throw. There is no partial refresh: `refresh(RefreshMode::PARTIAL)` throws.
 
 BUSY reads low while the panel works, and staying low past `busy_timeout_ms` throws. Every wait lets the panel settle for `settle_ms` after BUSY rises, as the vendor does. A refresh that is over sooner than `shortest_refresh_ms` also throws, because a panel with its reset and data lines exchanged looks finished at once.
 
-The panel rests between refreshes. `refresh_cooldown_ms` is the least time from the start of one refresh to the start of the next: 180 000 by default, the 180 seconds ePaper makers recommend, and 0 for no rest. Sooner than that, or while a refresh is running, `startRefresh()` answers `false` and `refresh()` does nothing. Neither throws, so code on an event loop asks again later. `readyToRefresh()` says whether one would start.
+The panel rests between refreshes. `refresh_cooldown_ms` is the least time from the start of one refresh to the start of the next: 180 000 by default, the 180 seconds ePaper makers recommend, and 0 for no rest. A refresh that comes sooner is refused, not thrown: `refresh()` does nothing.
+
+To follow a refresh yourself, `startRefresh()` starts one and answers `false` when the panel refuses, `refreshing()` carries it on and answers `false` once the paper is done, and `readyToRefresh()` says whether one would start.
+
+## On an event loop
+
+```php
+$panel->attach(app('event-loop'));   // or 'on_loop' => true in the wiring config
+
+$panel->transmit(0, 0, $picture);    // returns at once; the panel shows it by itself
+```
+
+On a loop the panel changes the paper for every picture it is sent. `refresh()` is not needed, and no call waits for the paper.
+
+- A picture sent while the paper is changing, or while the panel rests, is held and shown when the panel takes it. Only the newest is held.
+- Each picture that reached the paper is mailed as `spectra6.shown`. One that did not is mailed as `spectra6.failed`, a `Spectra6Event` whose `reason` says why. Nothing is thrown for it.
+- `setDisplay(false)` waits for a running refresh and shows a held picture if the panel takes it. If the panel is still resting, the picture is given up and mailed as failed, since the rest can be minutes.
+- `detach()` takes the panel off the loop. `attach()` takes a name for the mail and the timer, `spectra6` by default.
+
+The timer is on the loop only while a refresh is running or a picture is held. It needs `venusian-voyager/io-pools`.
 
 ## Drawing with Topside
 
+Topside sends a wired panel its frames and expects them to show. With `'on_loop' => true` in `config/circuits/spectra6.php` this panel does that itself, so Topside needs nothing for ePaper.
+
 Set `WIRED_PANEL_CIRCUIT=spectra6` and the application's presentation mode to `panel`. A painter of `ARGB8888`, such as Blend2D, needs a muxer to 24-bit color: `jovian/topside-yuv`, with `PIXEL_MUXERS=yuv`.
 
-Present as often as you like. Topside refreshes the paper in the background. While the panel is changing or resting it keeps only the newest frame, and shows it when the panel takes one. A frame the panel still refuses when the application closes is not shown, and the log says so.
+Present as often as you like: the panel holds the newest frame while it is changing or resting.
 
 ## Configuration object
 
@@ -166,7 +184,7 @@ Everything throws `Spectra6Exception`, which descends from `GeneralPurposeIO\Con
 
 ## Configuration file
 
-`config/circuits/spectra6.php`: `default_config` (`'spi'`); `configs.spi.driver`, `device`, `chip_select` (0), `mode` (0), `speed` (10 MHz), `panel` (the configuration object's arguments by name), `dc` / `rst` / `busy` (`driver`, `device`, `pin`; pins 25 / 17 / 24), `pwr` (`enabled` false, pin 18), and `boot_now` (true).
+`config/circuits/spectra6.php`: `default_config` (`'spi'`); `configs.spi.driver`, `device`, `chip_select` (0), `mode` (0), `speed` (10 MHz), `panel` (the configuration object's arguments by name), `dc` / `rst` / `busy` (`driver`, `device`, `pin`; pins 25 / 17 / 24), `pwr` (`enabled` false, pin 18), `boot_now` (true), and `on_loop` (false).
 
 ## Testing
 

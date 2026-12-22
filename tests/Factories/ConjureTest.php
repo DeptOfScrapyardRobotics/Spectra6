@@ -104,6 +104,41 @@ it('names a DC, RST or BUSY pin config missing its driver, device or pin', funct
     expect(fn () => $bench['app']->make('circuit')->conjure('spectra6'))->toThrow(Spectra6Exception::class, "needs its {$line} pin");
 })->with(['dc', 'rst', 'busy']);
 
+it('puts the panel on the app\'s event loop when on_loop says so, where it shows what it is sent and mails as spectra6', function (): void {
+    $bench = quadBench(quadWiring(['configs' => ['spi' => ['on_loop' => true, 'panel' => ['width' => 4, 'height' => 2, 'settle_ms' => 0, 'shortest_refresh_ms' => 0]]]]));
+    $mail = [];
+    $bench['app']->registerInstance('event-loop', $loop = testLoop($mail));
+
+    $panel = $bench['app']->make('circuit')->conjure('spectra6');
+    $panel->transmitInks(str_repeat("\x33", 4));
+
+    // Sent and told to refresh with no refresh() call. This bench's BUSY line is not wired to its bus, so the
+    // refresh is given up, and on a loop that is mailed, not thrown.
+    expect($panel->attached())->toBeTrue()
+        ->and(array_column($bench['spi']->slaves['ft232h:0']->writes, 1))->toContain([0x10], [0x12]);
+
+    turnUntil($loop, function () use (&$mail): bool {
+        return count($mail) === 1;
+    });
+
+    expect([$mail[0]->source, $mail[0]->name()])->toBe(['spectra6', 'spectra6.failed'])
+        ->and($mail[0]->reason)->toContain('BUSY did not fall');
+});
+
+it('says so when on_loop is set and the app has no event loop', function (): void {
+    $bench = quadBench(quadWiring(['configs' => ['spi' => ['on_loop' => true]]]));
+
+    expect(fn () => $bench['app']->make('circuit')->conjure('spectra6'))->toThrow(Spectra6Exception::class, 'has no event loop');
+});
+
+it('stays off the loop unless told', function (): void {
+    $bench = quadBench(quadWiring());
+    $mail = [];
+    $bench['app']->registerInstance('event-loop', testLoop($mail));
+
+    expect($bench['app']->make('circuit')->conjure('spectra6')->attached())->toBeFalse();
+});
+
 it('builds without booting when boot_now is false', function (): void {
     $bench = quadBench(quadWiring(['configs' => ['spi' => ['boot_now' => false]]]));
 

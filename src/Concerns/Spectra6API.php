@@ -25,6 +25,8 @@ trait Spectra6API
 
     abstract protected function finishRefresh(): void;
 
+    abstract protected function showLastHeld(): void;
+
     abstract public function transport(): Spectra6DataTransport;
 
     /** @throws Spectra6Exception while a refresh is running, when the controller takes no command; or when the bus refuses */
@@ -103,7 +105,7 @@ trait Spectra6API
     }
 
     /**
-     * Deep sleep, once a refresh that is running has finished. The panel keeps showing its picture; only a hardware
+     * Deep sleep, once a refresh that is running has finished and, on a loop, a held picture the panel takes is shown. The panel keeps showing its picture; only a hardware
      * reset wakes the controller, so the next boot() runs the whole sequence again. A refresh already ends powered off.
      */
     public function sleep(): void
@@ -113,6 +115,7 @@ trait Spectra6API
         }
 
         $this->finishRefresh();
+        $this->showLastHeld();
         $this->sendCommand(Spectra6OpCode::DEEP_SLEEP, [Spectra6DeepSleepCheck::CODE->value]);
         $this->booted = false;
     }

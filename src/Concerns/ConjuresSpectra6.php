@@ -21,7 +21,8 @@ trait ConjuresSpectra6
      * Opens the bus in $mode when it is not connected yet and clocks this chip select at $speed whatever the bus
      * runs at; a bus the app already opened in another mode is refused. DC, RST, BUSY and PWR are opened after the
      * bus, so pins on an FT232H ride the bus's own context. PWR is the HAT's supply switch; leave it disabled when
-     * the panel is always powered.
+     * the panel is always powered. With $on_loop the panel is put on the app's event loop, where it shows every
+     * picture it is sent by itself; that is what a program that only sends pictures, such as Topside, needs.
      *
      * @param  array{driver: string, device: string|int, pin: int}  $dc
      * @param  array{driver: string, device: string|int, pin: int}  $rst
@@ -40,6 +41,7 @@ trait ConjuresSpectra6
         int $speed = 10_000_000,
         array $panel = [],
         bool $boot_now = true,
+        bool $on_loop = false,
     ): static {
         $spi_mode = SPIMode::tryFrom($mode) ?? throw Spectra6Exception::invalidSpiMode($mode);
 
@@ -74,7 +76,19 @@ trait ConjuresSpectra6
             $configuration->get('max_packet_size'),
         );
 
-        return new static($transport, $configuration, $boot_now);
+        $made = new static($transport, $configuration, $boot_now);
+
+        if ($on_loop) {
+            $app = ControlPanel::getInstance();
+
+            if (! $app->has('event-loop')) {
+                throw Spectra6Exception::noEventLoop();
+            }
+
+            $made->attach($app->make('event-loop'));
+        }
+
+        return $made;
     }
 
     /** @param  array{driver?: string, device?: string|int, pin?: int}  $line */

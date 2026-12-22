@@ -23,7 +23,7 @@ Vendor registers (meaning unpublished), fixed payloads in `Spectra6VendorRegiste
 
 # Config file
 
-`config/spectra6.php` → `circuits.spectra6`, tag `spectra6-config`, catalog `spectra6`. Keys: `default_config` 'spi'; `driver`, `device`, `chip_select`, `mode`, `speed`, `panel` (constructor arguments by name), `dc` / `rst` / `busy` (pins 25 / 17 / 24), `pwr` (`enabled` false, pin 18), `boot_now`.
+`config/spectra6.php` → `circuits.spectra6`, tag `spectra6-config`, catalog `spectra6`. Keys: `default_config` 'spi'; `driver`, `device`, `chip_select`, `mode`, `speed`, `panel` (constructor arguments by name), `dc` / `rst` / `busy` (pins 25 / 17 / 24), `pwr` (`enabled` false, pin 18), `boot_now`, `on_loop` (false; true attaches the panel to the app's event loop, and refuses to conjure where there is none).
 
 [^config]: Spectra6Configuration
 [^vendor]: Spectra6VendorRegister

@@ -8,7 +8,7 @@ use DeptOfScrapyardRobotics\Displays\Spectra6\Spectra6Configuration;
 use DeptOfScrapyardRobotics\Displays\Spectra6\Spectra6Exception;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\PanelLayout;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshesInBackground;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshesOnCommand;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshMode;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\StatesLayout;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\Switchable;
@@ -33,7 +33,7 @@ function inkPicture(string $pixels): array
 it('refreshes on command and in the background, takes whole pictures from a list or from memory, and switches', function (): void {
     [$panel] = s6();
 
-    expect($panel)->toBeInstanceOf(RefreshesInBackground::class)
+    expect($panel)->toBeInstanceOf(RefreshesOnCommand::class)
         ->toBeInstanceOf(StatesLayout::class)
         ->toBeInstanceOf(TransmitsFromMemory::class)
         ->toBeInstanceOf(Switchable::class)

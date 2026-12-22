@@ -25,11 +25,11 @@ sources:
 
 `dept-of-scrapyard-robotics/spectra6` **0.12.0**, alias `dev-main` → `0.12.x-dev`, namespace `DeptOfScrapyardRobotics\Displays\Spectra6`, provider `Providers\Spectra6ServiceProvider`, catalog slug `spectra6`. New in 0.10, from the 0.1.0 package (7.3 inch sequence)[^old] and Waveshare's 4 inch (E) driver.[^vendor] The scaffold's `ScrapyardIO\Displays\ePaper\Spectra6` namespace was replaced with the DOSR one.
 
-Requires split components only: `gpio/contracts`, `gpio/integrated-circuits`, `gpio/nuts-and-bolts`, `venusian-voyager/nuts-and-bolts`, `venusian-voyager/vessel`.
+Requires split components only: `gpio/contracts`, `gpio/integrated-circuits`, `gpio/nuts-and-bolts`, `venusian-voyager/contracts` (the loop's interface), `venusian-voyager/nuts-and-bolts`, `venusian-voyager/vessel`. `venusian-voyager/io-pools` is suggested, for the loop itself.
 
 # Shape
 
-`Spectra6` = `Bootable` + `RefreshesInBackground` + `StatesLayout` + `Switchable` + `TransmitsFromMemory`.[^panel] Not `WindowAddressable` (whole pictures). Full refresh only. The refresh is a generator of steps: `startRefresh()` takes the first, `refreshing()` the next, `refresh()` all of them.
+`Spectra6` = `Bootable` + `RefreshesOnCommand` + `StatesLayout` + `Switchable` + `TransmitsFromMemory`, all in `gpio/contracts` 0.12.2.[^panel] Not `WindowAddressable` (whole pictures). Full refresh only. The refresh is a generator of steps: `startRefresh()` takes the first, `refreshing()` the next, `refresh()` all of them. Those, `readyToRefresh()` and `attach()` are the package's own; no contract names them, and the package needs no change in the framework or in Topside.
 
 # Boot
 
@@ -37,7 +37,7 @@ PWR on → RST high 20 / low 2 / high 20 ms → BUSY (+200 ms settle) → 30 ms 
 
 # Errors
 
-`Spectra6Exception` → `CircuitException`: `busyTimeout`, `spiWriteFailed`, `wholeFrameOnly`, `wrongByteCount`, `unsupportedRefreshMode`, `invalidGeometry`, `invalidRegisterValue`, `invalidProperty`, `notConnected`, `incompletePin`, `invalidSpiMode`, `invalidSpiClock`, `wrongSpiMode`, `invalidPacketSize`, `notBooted`, `stillRefreshing`, `refreshDidNotBegin`, `refreshTooShort`, `emptySpan`, `cannotReadMemory`.
+`Spectra6Exception` → `CircuitException`: `busyTimeout`, `spiWriteFailed`, `wholeFrameOnly`, `wrongByteCount`, `unsupportedRefreshMode`, `invalidGeometry`, `invalidRegisterValue`, `invalidProperty`, `notConnected`, `incompletePin`, `invalidSpiMode`, `invalidSpiClock`, `wrongSpiMode`, `invalidPacketSize`, `notBooted`, `stillRefreshing`, `refreshDidNotBegin`, `refreshTooShort`, `emptySpan`, `cannotReadMemory`, `noEventLoop`.
 
 [^panel]: Spectra6
 [^bootstrap]: Spectra6Bootstrap

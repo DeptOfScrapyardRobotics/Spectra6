@@ -103,6 +103,11 @@ class Spectra6Exception extends CircuitException
         return new static("Spectra6 was done refreshing after {$took_ms} ms, too soon for its picture to have changed. Check the DC, RST and chip select wiring.");
     }
 
+    public static function noEventLoop(): static
+    {
+        return new static("Spectra6 is configured with on_loop, and the app has no event loop: install venusian-voyager/io-pools, or set on_loop to false and call refresh().");
+    }
+
     public static function emptySpan(int $length): static
     {
         return new static("Spectra6 was given a span of {$length} bytes; a span holds at least 1.");

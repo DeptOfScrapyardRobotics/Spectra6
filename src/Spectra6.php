@@ -4,11 +4,12 @@ namespace DeptOfScrapyardRobotics\Displays\Spectra6;
 
 use DeptOfScrapyardRobotics\Displays\Spectra6\Concerns\ConjuresSpectra6;
 use DeptOfScrapyardRobotics\Displays\Spectra6\Concerns\Spectra6Bootstrap;
+use DeptOfScrapyardRobotics\Displays\Spectra6\Concerns\Spectra6OnLoop;
 use DeptOfScrapyardRobotics\Displays\Spectra6\Concerns\Spectra6RefreshSteps;
 use DeptOfScrapyardRobotics\Displays\Spectra6\Enums\Spectra6OpCode;
 use DeptOfScrapyardRobotics\Displays\Spectra6\Transports\Spectra6DataTransport;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\PanelLayout;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshesInBackground;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshesOnCommand;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\StatesLayout;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\Switchable;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsFromMemory;
@@ -16,13 +17,14 @@ use GeneralPurposeIO\IntegratedCircuits\Bootable;
 
 /**
  * An E Ink Spectra 6 panel: black, white, yellow, red, blue and green. It is sent whole pictures in the bytes layout()
- * names and makes its own ink codes of them; refresh(), or startRefresh() for a program with a loop to keep turning,
- * is what changes the paper. conjure('spectra6') or the spi() factory builds a wired, booted panel from config.
+ * names and makes its own ink codes of them; refresh() is what changes the paper. Put on an event loop with attach(),
+ * the panel changes the paper itself for every picture it is sent, and nothing waits for it. conjure('spectra6') or the spi() factory builds a wired, booted panel from config.
  */
-class Spectra6 extends Bootable implements RefreshesInBackground, StatesLayout, Switchable, TransmitsFromMemory
+class Spectra6 extends Bootable implements RefreshesOnCommand, StatesLayout, Switchable, TransmitsFromMemory
 {
     use ConjuresSpectra6;
     use Spectra6Bootstrap;
+    use Spectra6OnLoop;
     use Spectra6RefreshSteps;
 
     private readonly Spectra6InkEncoder $encoder;
@@ -139,7 +141,7 @@ class Spectra6 extends Bootable implements RefreshesInBackground, StatesLayout, 
         }
 
         $this->ensureReady();
-        $this->sendCommand(Spectra6OpCode::DATA_START_TRANSMISSION, $frame);
+        $this->take($frame);
     }
 
     /**
@@ -154,6 +156,7 @@ class Spectra6 extends Bootable implements RefreshesInBackground, StatesLayout, 
     /** Release DC, RST, BUSY and PWR. The bus belongs to its driver and stays open; the panel keeps its picture. */
     public function close(): void
     {
+        $this->detach();
         $this->transport->close();
     }
 
@@ -168,7 +171,7 @@ class Spectra6 extends Bootable implements RefreshesInBackground, StatesLayout, 
 
     private function sendPicture(string $picture): void
     {
-        $this->sendCommand(Spectra6OpCode::DATA_START_TRANSMISSION, $this->encoder->encode($picture));
+        $this->take($this->encoder->encode($picture));
     }
 
     /** @throws Spectra6Exception for a part of the picture, or a byte count other than the whole picture's */

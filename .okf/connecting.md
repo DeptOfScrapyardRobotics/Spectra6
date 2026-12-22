@@ -16,7 +16,7 @@ sources:
 
 # spi()
 
-`Spectra6::spi(driver, device, dc, rst, busy, pwr = [], chip_select = 0, mode = 0, speed = 10_000_000, panel = [], boot_now = true)`[^factory] — mode 0–3 and speed ≥ 1 checked before the bus; unconnected bus opened in `mode`, shared bus in another mode refused; chip select clocked at `speed`; DC, RST, BUSY, then PWR when `enabled`. `conjure('spectra6')` passes `circuits.spectra6` keys.
+`Spectra6::spi(driver, device, dc, rst, busy, pwr = [], chip_select = 0, mode = 0, speed = 10_000_000, panel = [], boot_now = true, on_loop = false)`[^factory] — mode 0–3 and speed ≥ 1 checked before the bus; unconnected bus opened in `mode`, shared bus in another mode refused; chip select clocked at `speed`; DC, RST, BUSY, then PWR when `enabled`. `conjure('spectra6')` passes `circuits.spectra6` keys.
 
 # Waveshare 4 inch (E) HAT
 

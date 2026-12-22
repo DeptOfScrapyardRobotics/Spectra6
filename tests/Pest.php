@@ -59,6 +59,47 @@ function fakeBench(array $config = []): array
     return $bench;
 }
 
+/**
+ * A loop on the select backend, the way IOPools builds one, whose mail lands in $mail. turnUntil() runs it.
+ *
+ * @param  list<object>  $mail
+ */
+function testLoop(array &$mail): \Voyager\IOPools\EventLoop
+{
+    $registry = new \Voyager\IOPools\ResourceRegistry;
+    $handler = new class($mail) implements \Voyager\Contracts\IOPools\MailHandler
+    {
+        public function __construct(private array &$mail) {}
+
+        public function handOff(array $mail, \Voyager\Contracts\IOPools\Loop $loop): void
+        {
+            array_push($this->mail, ...$mail);
+        }
+    };
+
+    return new \Voyager\IOPools\EventLoop($registry, new \Voyager\IOPools\LoopWaiter($registry, new \Voyager\IOPools\Waiter\StreamSelectWaiterBackend, 1_000_000), new \Voyager\IOPools\PromiseEngines\GuzzlePromiseEngine, $handler);
+}
+
+/**
+ * Turns $loop until $done holds, or $deadline_s has passed. A test waits on what it expects rather than on a moment, so
+ * a slow machine only takes longer; one that never gets there stops at the deadline and fails on what it expected.
+ *
+ * @param  Closure(): bool  $done
+ */
+function turnUntil(\Voyager\IOPools\EventLoop $loop, Closure $done, float $deadline_s = 5.0): void
+{
+    $deadline = hrtime(true) + $deadline_s * 1e9;
+    $timer = $loop->every(0.001, function () use ($loop, $done, $deadline): void {
+        if ($done() || hrtime(true) > $deadline) {
+            $loop->stop();
+        }
+    }, 'test.turn-until');
+
+    $loop->run();
+    $timer->cancel();
+    $loop->forget('test.turn-until');
+}
+
 pest()->afterEach(function (): void {
     ControlPanel::setInstance(null);
 })->in(__DIR__);

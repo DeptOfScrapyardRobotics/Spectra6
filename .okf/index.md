@@ -12,7 +12,7 @@ Read this index first, open only concepts task needs. Every concept `status: dra
 
 * [Package](overview.md) - Spectra 6 ePaper driver for scrapyard-io/framework 0.12 — identity, requires, boot, errors.
 * [Connecting](connecting.md) - conjure() and the spi() factory, DC / RST / BUSY / PWR, the Waveshare HAT pinout, by hand.
-* [Drawing and refreshing](drawing.md) - pictures into inks, orientation, dithering, background refresh, sleep, timings.
+* [Drawing and refreshing](drawing.md) - pictures into inks, orientation, dithering, refresh and its rest, the panel on an event loop, sleep, timings.
 * [Configuration](configuration.md) - Spectra6Configuration, register breakouts, vendor registers, config keys.
 
 # Runbooks
