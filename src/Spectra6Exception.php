@@ -4,6 +4,7 @@ namespace DeptOfScrapyardRobotics\Displays\Spectra6;
 
 use GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshMode;
+use Throwable;
 
 class Spectra6Exception extends CircuitException
 {
@@ -47,9 +48,14 @@ class Spectra6Exception extends CircuitException
         return new static("SPI bus [{$device}] runs in mode {$bus_mode}; this panel is configured for mode {$mode}.");
     }
 
-    public static function spiWriteFailed(string $what, int $expected, int $written): static
+    public static function writeFailed(string $what): static
     {
-        return new static("Spectra6 SPI {$what} write failed: {$written} of {$expected} bytes. Check wiring, SPI bus permissions, and that the panel is powered.");
+        return new static("Spectra6 {$what} was refused by the SPI bus. Check wiring, SPI bus permissions, and that the panel is powered.");
+    }
+
+    public static function busCannotSend(string $transport, Throwable $refusal): static
+    {
+        return new static("Spectra6 cannot be driven over {$transport}: {$refusal->getMessage()}", previous: $refusal);
     }
 
     public static function invalidPacketSize(int $size): static
@@ -75,5 +81,35 @@ class Spectra6Exception extends CircuitException
     public static function unsupportedRefreshMode(RefreshMode $mode): static
     {
         return new static("Spectra6 has no {$mode->value} refresh.");
+    }
+
+    public static function stillRefreshing(): static
+    {
+        return new static('Spectra6 is refreshing and takes nothing until refreshing() has answered false.');
+    }
+
+    public static function notBooted(): static
+    {
+        return new static('Spectra6 is not booted, or is asleep: call boot() first.');
+    }
+
+    public static function refreshDidNotBegin(): static
+    {
+        return new static("Spectra6 was told to refresh and BUSY did not fall. Check the BUSY pin and the panel's power.");
+    }
+
+    public static function refreshTooShort(int $took_ms): static
+    {
+        return new static("Spectra6 was done refreshing after {$took_ms} ms, too soon for its picture to have changed. Check the DC, RST and chip select wiring.");
+    }
+
+    public static function emptySpan(int $length): static
+    {
+        return new static("Spectra6 was given a span of {$length} bytes; a span holds at least 1.");
+    }
+
+    public static function cannotReadMemory(): static
+    {
+        return new static('Spectra6 reads a picture in memory through ext-posi, which is not loaded; transmit() takes the bytes as a list.');
     }
 }

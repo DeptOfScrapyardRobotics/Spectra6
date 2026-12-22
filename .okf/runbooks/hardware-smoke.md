@@ -1,24 +1,20 @@
 ---
 type: Runbook
 title: Hardware smoke
-description: Six colour bands on the Waveshare 4 inch (E) HAT on a Pi, through the real providers and a Surface ePaper framebuffer.
+description: One picture through Topside on a turned panel, with someone watching.
 tags: [hardware, smoke, raspberry-pi, epaper]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-05T05:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-22T02:50:00Z }
 ---
 
 # Rule
 
-Suite stays hardware-free; panels proven by scratch scripts outside the repo, someone watching.
+The suite stays hardware-free. A panel is proven only when someone has seen the picture: BUSY timing alone passes with a wrong resolution.
 
-# Bench
+# App
 
-Pi 5 (`fnk`), driver `native`: spidev0.0, DC 25, RST 17, BUSY 24, PWR 18 (enabled).
-
-# Scratch project
-
-This package and Surface `contracts`, `nuts-and-bolts`, `framebuffers` by path repo, `microscrap/scrapyard-linux`, `gpio/digital`, `gpio/spi`, `gpio/i2c`, `venusian-voyager/io-pools`, `venusian-voyager/config`. Boot the GPIO providers, the adapter's and `Spectra6ServiceProvider`, then `conjure('spectra6')`. Announce with `say`.
+A Venusian app outside the repo with Topside, `jovian/topside-blend2d` and `jovian/topside-yuv`, `WIRED_PANEL_CIRCUIT=spectra6`, `PIXEL_MUXERS=yuv`, presentation mode `panel`, and a turned `orientation`.
 
 # Check
 
-400 × 600 frame: six bands top to bottom (black, yellow, red, blue, green, white), white 40 × 40 square in the black band top-left, 4-pixel black border; one refresh (≈ 20 s); `sleep()`. Wrong colours → `Spectra6Ink` codes.
+Draw a border, a red square in the top left corner only, text, and a bar of every ink. One whole picture, the right way up, border on all four edges; a refresh takes about 20 s.

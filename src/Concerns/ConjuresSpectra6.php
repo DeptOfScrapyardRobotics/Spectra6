@@ -38,8 +38,7 @@ trait ConjuresSpectra6
         int $chip_select = 0,
         int $mode = 0,
         int $speed = 10_000_000,
-        ?int $width = null,
-        ?int $height = null,
+        array $panel = [],
         bool $boot_now = true,
     ): static {
         $spi_mode = SPIMode::tryFrom($mode) ?? throw Spectra6Exception::invalidSpiMode($mode);
@@ -48,7 +47,7 @@ trait ConjuresSpectra6
             throw Spectra6Exception::invalidSpiClock($speed);
         }
 
-        $configuration = new Spectra6Configuration(...array_filter(['width' => $width, 'height' => $height], static fn (?int $value): bool => ! is_null($value)));
+        $configuration = Spectra6Configuration::fromArray($panel);
 
         $bus = static::gpio('gpio.spi')->driver($driver);
         $spi = $bus->device($device, $chip_select)
@@ -72,6 +71,7 @@ trait ConjuresSpectra6
             static::outputLine($rst, 'rst'),
             static::inputLine($busy, 'busy'),
             ($pwr['enabled'] ?? false) ? static::outputLine($pwr, 'pwr') : null,
+            $configuration->get('max_packet_size'),
         );
 
         return new static($transport, $configuration, $boot_now);

@@ -1,5 +1,11 @@
 <?php
 
+/*
+| conjure('spectra6') builds the panel from default_config, or the config named.
+| 'panel' holds Spectra6Configuration's constructor arguments by name:
+| glass (Spectra6Glass), orientation (Spectra6Orientation), dither, width, height, and
+| the chip's own registers.
+*/
 return [
     'default_config' => 'spi',
     'configs' => [
@@ -9,8 +15,6 @@ return [
             'chip_select' => 0,
             'mode' => 0,
             'speed' => 10_000_000,  // Hz, this chip select's clock
-            'width' => null,        // null keeps 400
-            'height' => null,       // null keeps 600
             'dc' => [
                 'driver' => 'none',
                 'device' => '',
@@ -31,6 +35,9 @@ return [
                 'driver' => 'none',
                 'device' => '',
                 'pin' => 18,
+            ],
+            'panel' => [
+                'refresh_cooldown_ms' => 180_000,   // least time between refreshes; sooner is refused. 0 is no rest
             ],
         ],
     ],

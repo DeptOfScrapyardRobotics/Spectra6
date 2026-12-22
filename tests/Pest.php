@@ -75,9 +75,10 @@ function s6(?\DeptOfScrapyardRobotics\Displays\Spectra6\Spectra6Configuration $c
         'pwr' => new \DeptOfScrapyardRobotics\Displays\Spectra6\Tests\Support\FakeOutputPin(18),
     ];
     $spi = new \DeptOfScrapyardRobotics\Displays\Spectra6\Tests\Support\FakeSPITransport($pins['dc']);
+    $spi->busy = $pins['busy'];
     $transport = new \DeptOfScrapyardRobotics\Displays\Spectra6\Transports\Spectra6SPITransport($spi, $pins['dc'], $pins['rst'], $pins['busy'], $pins['pwr']);
 
-    return [new \DeptOfScrapyardRobotics\Displays\Spectra6\Spectra6($transport, $config ?? new \DeptOfScrapyardRobotics\Displays\Spectra6\Spectra6Configuration, boot_now: $boot), $spi, $pins];
+    return [new \DeptOfScrapyardRobotics\Displays\Spectra6\Spectra6($transport, $config ?? new \DeptOfScrapyardRobotics\Displays\Spectra6\Spectra6Configuration(settle_ms: 0, shortest_refresh_ms: 0, refresh_cooldown_ms: 0), boot_now: $boot), $spi, $pins];
 }
 
 /** Waveshare's 4 inch (E) bring-up, one entry per command with its parameters. */

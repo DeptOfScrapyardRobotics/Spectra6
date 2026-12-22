@@ -5,23 +5,22 @@
 
 Drive E Ink Spectra 6 ePaper panels (black, white, yellow, red, blue, green) from PHP over SPI, using the ScrapyardIO GPIO framework.
 
-`dept-of-scrapyard-robotics/spectra6` powers and boots the controller with the panel vendor's sequence, takes whole frames packed as four-bit colour codes, and refreshes the panel. A Surface ePaper framebuffer created with the panel's `formatSpec()` stores frames in exactly that packing.
+`dept-of-scrapyard-robotics/spectra6` powers and boots the controller with the panel vendor's sequence, takes whole pictures in ordinary blue, green, red bytes, makes the panel's ink codes of them, and refreshes the panel. Topside draws on it as a wired panel.
 
 ```
 ext-posi / ext-ftdi            1:1 system and libftdi calls
   → microscrap/*               libgpiod, spidev, libmpsse in PHP
-    → microscrap/scrapyard-*   adapters: the `native` and `usb` drivers
+    → microscrap/scrapyard-*   adapters: the `native` and `ftdi` drivers
       → scrapyard-io/framework protocol managers, transports, the circuit catalog
         → dept-of-scrapyard-robotics/spectra6   ← this package
 ```
 
 ## Requirements
 
-- PHP 8.4 or newer
-- A Venusian 0.10 application with the `scrapyard-io/framework` 0.10 components (`gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
-- `venusian-surface/contracts` 0.10, for the `FormatSpec` the panel describes its bytes with
-- An adapter: `microscrap/scrapyard-linux` (driver `native`, needs `ext-posi`) or `microscrap/scrapyard-usb` (driver `usb`, needs `ext-ftdi`)
-- `venusian-surface/framebuffers` 0.10 if you want Surface to pack your frames
+- PHP 8.4.27 or newer, or 8.5.12 or newer
+- A Venusian 0.12 application with the ScrapyardIO 0.12 components `gpio/spi`, `gpio/digital` and `gpio/integrated-circuits`, and `gpio/contracts` 0.12.3
+- An adapter: `microscrap/scrapyard-linux` (driver `native`) or `microscrap/scrapyard-ftdi` (driver `ftdi`, FTDI MPSSE boards such as the FT232H)
+- `ext-posi` 0.12 for `transmitFrom()`, which Topside uses
 
 ## Installation
 
@@ -37,10 +36,10 @@ php computer vendor:publish --tag=spectra6-config
 
 ## Quick start
 
-Waveshare's 4 inch e-Paper HAT+ (E), 600 × 400, on a Raspberry Pi: DC on GPIO25, RST on GPIO17, BUSY on GPIO24, chip select on CE0, and a power switch on GPIO18.
-
 ```php
 // config/circuits/spectra6.php
+use DeptOfScrapyardRobotics\Displays\Spectra6\Enums\Spectra6Orientation;
+
 return [
     'default_config' => 'spi',
     'configs' => [
@@ -52,25 +51,21 @@ return [
             'rst' => ['driver' => 'native', 'device' => 0, 'pin' => 17],
             'busy' => ['driver' => 'native', 'device' => 0, 'pin' => 24],
             'pwr' => ['enabled' => true, 'driver' => 'native', 'device' => 0, 'pin' => 18],
+            'panel' => ['orientation' => Spectra6Orientation::ROTATED_90],
         ],
     ],
 ];
 ```
 
 ```php
-use Surface\Framebuffers\Native\NativeFramebufferDriver;
+$panel = app('circuit')->conjure('spectra6');   // reset and booted
 
-$panel = app('circuit')->conjure('spectra6');   // powered, reset and booted
-
-$spec = $panel->formatSpec();
-$fb = (new NativeFramebufferDriver)->epaper($spec, $panel->width(), $panel->height());   // starts white
-$fb->writeRgba8($rgba, $panel->width(), $panel->height());   // the six inks
-
-$panel->transmit(0, 0, $fb->flush($spec, true));
+$red = [0x00, 0x00, 0xFF];   // blue, green, red
+$panel->transmit(0, 0, array_merge(...array_fill(0, $panel->width() * $panel->height(), $red)));
 $panel->refresh();   // about 20 seconds
 ```
 
-The controller scans the panel 400 wide and 600 tall, so draw portrait or rotate a landscape image. On a Raspberry Pi 5, boot takes about 0.5 s, sending a frame about 0.1 s, and a refresh about 20 s.
+Pin numbers are the GPIO numbers your board is wired to.
 
 ## Connecting
 
@@ -88,7 +83,7 @@ $panel = Spectra6::spi(
 );
 ```
 
-A bus or pin device that isn't connected yet is connected by the factory; one your app already connected is shared. The factory opens an unconnected bus in `mode` (0 by default), refuses a bus already open in a different mode, and clocks this chip select at `speed` (10 MHz by default). DC, RST, BUSY and PWR are opened after the bus. Leave `pwr` disabled when the panel has no power switch. Pass `width` and `height` for another panel size, and `boot_now: false` to build without booting.
+A bus or pin device that isn't connected yet is connected by the factory; one your app already connected is shared. The factory opens an unconnected bus in `mode` (0 by default), refuses a bus already open in a different mode, and clocks this chip select at `speed` (10 MHz by default). DC, RST, BUSY and PWR are opened after the bus. Leave `pwr` disabled when the panel has no power switch. `panel` takes the configuration object's arguments by name; pass `boot_now: false` to build without booting.
 
 ### Building the transport yourself
 
@@ -103,19 +98,37 @@ $panel = new Spectra6(new Spectra6SPITransport($spi, $pins->output(0, 25), $pins
 
 ## Drawing
 
-The panel's RAM holds four bits a pixel, two pixels to a byte with the left one in the high nibble. The colour codes are black `0`, white `1`, yellow `2`, red `3`, blue `5`, green `6` (`Spectra6Ink`).
+`transmit()` takes a whole picture, row by row, three bytes a pixel: blue, green, red (`PanelLayout::BGR888`). `transmitFrom()` takes the same bytes as `[address, length]` spans of this process's memory. Each pixel becomes the nearest of the panel's inks: black, white, yellow, red, blue and green. With `dither` on, inks are mixed to keep the shades of a photograph; leave it off for text and lines.
 
-`transmit()` takes whole frames only: origin (0, 0) and the full width and height, ceil(width / 2) bytes a row. The panel doesn't change until `refresh()`.
+The controller scans 400 pixels by 600 rows. `orientation` turns the picture on the glass, and `width()` and `height()` answer the turned size. The panel doesn't change until a refresh.
+
+`transmitInks()` takes a frame already in `Spectra6Ink` codes, packed and ordered as the controller scans it, whatever the orientation.
 
 ## Refreshing and sleep
 
 ```php
-$panel->refresh();   // power on, refresh, power off; blocks until done
-$panel->sleep();     // deep sleep; the image stays
-$panel->boot();      // wakes it with a hardware reset
+$panel->refresh();             // waits until the picture has changed
+
+$panel->startRefresh();        // or start it and keep your loop turning
+while ($panel->refreshing()) {
+    // your own work
+}
+
+$panel->setDisplay(false);     // deep sleep; the picture stays
+$panel->setDisplay(true);      // wakes it with a hardware reset
 ```
 
-Each refresh powers the panel's drivers on, writes the refresh booster setting, refreshes, and powers off again. The panel has no partial refresh: `refresh(RefreshMode::PARTIAL)` throws. BUSY reads low while the panel works, and every wait lets it settle 200 ms after BUSY rises, as the vendor does; if BUSY stays low past `busy_timeout_ms` (60 s by default) the call throws.
+A refresh powers the panel on, changes the picture and powers it off again. While one runs, frames and register writes throw. Sleep waits for it to finish. There is no partial refresh: `refresh(RefreshMode::PARTIAL)` throws.
+
+BUSY reads low while the panel works, and staying low past `busy_timeout_ms` throws. Every wait lets the panel settle for `settle_ms` after BUSY rises, as the vendor does. A refresh that is over sooner than `shortest_refresh_ms` also throws, because a panel with its reset and data lines exchanged looks finished at once.
+
+The panel rests between refreshes. `refresh_cooldown_ms` is the least time from the start of one refresh to the start of the next: 180 000 by default, the 180 seconds ePaper makers recommend, and 0 for no rest. Sooner than that, or while a refresh is running, `startRefresh()` answers `false` and `refresh()` does nothing. Neither throws, so code on an event loop asks again later. `readyToRefresh()` says whether one would start.
+
+## Drawing with Topside
+
+Set `WIRED_PANEL_CIRCUIT=spectra6` and the application's presentation mode to `panel`. A painter of `ARGB8888`, such as Blend2D, needs a muxer to 24-bit color: `jovian/topside-yuv`, with `PIXEL_MUXERS=yuv`.
+
+Present as often as you like. Topside refreshes the paper in the background. While the panel is changing or resting it keeps only the newest frame, and shows it when the panel takes one. A frame the panel still refuses when the application closes is not shown, and the log says so.
 
 ## Configuration object
 
@@ -134,12 +147,18 @@ Each refresh powers the panel's drivers on, writes the refresh booster setting, 
 | `vcom_data_interval` | `0x3F` |
 | `max_packet_size` | `4096` |
 | `busy_timeout_ms` | `60000` |
+| `glass` | `WAVESHARE_4_INCH`; `WAVESHARE_7_3_INCH` sets the size, boosters and PLL of the 7.3 inch (E) |
+| `orientation` | `NORMAL` |
+| `dither` | `false` |
+| `shortest_refresh_ms` | `1000` |
+| `refresh_cooldown_ms` | `180000` |
+| `settle_ms` | `200` |
 
 Each register is a breakout in `Breakouts\` that checks every byte. Any configuration key reads as a property, and the register keys can be written, reaching the chip straight away (`refresh_booster` is written at the next refresh). The vendor registers the bring-up also writes (`0xAA`, `0x05`, `0x08`, `0xE3`, `0x84`) have fixed values in `Spectra6VendorRegister`.
 
 ## Errors
 
-Everything throws `Spectra6Exception`, which descends from `GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException`: BUSY timeouts, failed writes, `transmit()` with anything but a whole frame or the wrong byte count, a partial refresh, register values out of range, a size the resolution register can't hold, unknown properties, and SPI or pin settings it can't use. SPI has no acknowledge, so a missing panel shows up as a BUSY timeout.
+Everything throws `Spectra6Exception`, which descends from `GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException`: BUSY timeouts, failed writes, `transmit()` with anything but a whole frame or the wrong byte count, a partial refresh, register values out of range, a size the resolution register can't hold, unknown properties, and SPI or pin settings it can't use. SPI has no acknowledge, so a missing panel shows up as a refresh that never begins, or as a BUSY timeout.
 
 ## Closing
 
@@ -147,7 +166,7 @@ Everything throws `Spectra6Exception`, which descends from `GeneralPurposeIO\Con
 
 ## Configuration file
 
-`config/circuits/spectra6.php`: `default_config` (`'spi'`); `configs.spi.driver`, `device`, `chip_select` (0), `mode` (0), `speed` (10 MHz), `width` / `height` (null keeps 400 × 600), `dc` / `rst` / `busy` (`driver`, `device`, `pin`; pins 25 / 17 / 24), `pwr` (`enabled` false, pin 18), and `boot_now` (true).
+`config/circuits/spectra6.php`: `default_config` (`'spi'`); `configs.spi.driver`, `device`, `chip_select` (0), `mode` (0), `speed` (10 MHz), `panel` (the configuration object's arguments by name), `dc` / `rst` / `busy` (`driver`, `device`, `pin`; pins 25 / 17 / 24), `pwr` (`enabled` false, pin 18), and `boot_now` (true).
 
 ## Testing
 
@@ -156,7 +175,7 @@ composer install
 vendor/bin/pest
 ```
 
-The suite runs against recording fakes of the SPI bus, the pins and a scripted BUSY line, so it needs no hardware. Waveshare's 4 inch (E) HAT on a Raspberry Pi 5 was also exercised for this release, with someone watching: six colour bands, a white marker and a black border after a 20-second refresh.
+The suite runs against recording fakes of the SPI bus, the pins and a scripted BUSY line, so it needs no hardware.
 
 ## Security
 

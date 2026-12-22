@@ -4,52 +4,57 @@ namespace DeptOfScrapyardRobotics\Displays\Spectra6;
 
 use DeptOfScrapyardRobotics\Displays\Spectra6\Concerns\ConjuresSpectra6;
 use DeptOfScrapyardRobotics\Displays\Spectra6\Concerns\Spectra6Bootstrap;
-use DeptOfScrapyardRobotics\Displays\Spectra6\Enums\Spectra6Ink;
+use DeptOfScrapyardRobotics\Displays\Spectra6\Concerns\Spectra6RefreshSteps;
 use DeptOfScrapyardRobotics\Displays\Spectra6\Enums\Spectra6OpCode;
 use DeptOfScrapyardRobotics\Displays\Spectra6\Transports\Spectra6DataTransport;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshesOnCommand;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshMode;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\PanelLayout;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\RefreshesInBackground;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\StatesLayout;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\Switchable;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsFromMemory;
 use GeneralPurposeIO\IntegratedCircuits\Bootable;
-use Surface\Contracts\Framebuffers\BitDepth;
-use Surface\Contracts\Framebuffers\BitOrder;
-use Surface\Contracts\Framebuffers\ChannelPalette;
-use Surface\Contracts\Framebuffers\ChannelSpec;
-use Surface\Contracts\Framebuffers\EInkColor;
-use Surface\Contracts\Framebuffers\FormatSpec;
-use Surface\Contracts\Framebuffers\PixelFormat;
-use Surface\Contracts\Framebuffers\ScanDirection;
 
 /**
- * An E Ink Spectra 6 panel: black, white, yellow, red, blue and green. One RAM holds the frame at four bits a pixel,
- * two pixels to a byte with the left one in the high nibble. The panel takes whole frames only: it is not window
- * addressable, and it has one full refresh, which powers the panel on, refreshes and powers it off again.
+ * An E Ink Spectra 6 panel: black, white, yellow, red, blue and green. It is sent whole pictures in the bytes layout()
+ * names and makes its own ink codes of them; refresh(), or startRefresh() for a program with a loop to keep turning,
+ * is what changes the paper. conjure('spectra6') or the spi() factory builds a wired, booted panel from config.
  */
-class Spectra6 extends Bootable implements DisplayPanel, RefreshesOnCommand
+class Spectra6 extends Bootable implements RefreshesInBackground, StatesLayout, Switchable, TransmitsFromMemory
 {
     use ConjuresSpectra6;
     use Spectra6Bootstrap;
+    use Spectra6RefreshSteps;
 
-    protected FormatSpec $format_spec;
+    private readonly Spectra6InkEncoder $encoder;
+
+    /** The ext-posi buffer a picture in memory is gathered into, made at the first transmitFrom() and freed with the panel. */
+    private ?int $gathered = null;
 
     public function __construct(
         protected readonly Spectra6DataTransport $transport,
         protected Spectra6Configuration $props = new Spectra6Configuration,
         bool $boot_now = false,
     ) {
-        $this->format_spec = $this->generateFormatSpec();
+        $this->encoder = new Spectra6InkEncoder($props->get('width'), $props->get('height'), $props->get('orientation'), $props->get('dither'));
 
         parent::__construct($boot_now);
     }
 
+    /** The picture's width, as the configured orientation shows it. */
     public function width(): int
     {
-        return $this->props->get('width');
+        return $this->props->get($this->props->get('orientation')->exchangesAxes() ? 'height' : 'width');
     }
 
+    /** The picture's height, as the configured orientation shows it. */
     public function height(): int
     {
-        return $this->props->get('height');
+        return $this->props->get($this->props->get('orientation')->exchangesAxes() ? 'width' : 'height');
+    }
+
+    public function layout(): PanelLayout
+    {
+        return PanelLayout::BGR888;
     }
 
     public function transport(): Spectra6DataTransport
@@ -62,81 +67,124 @@ class Spectra6 extends Bootable implements DisplayPanel, RefreshesOnCommand
         return $this->props;
     }
 
-    public function formatSpec(): FormatSpec
-    {
-        return $this->format_spec;
-    }
-
-    public function setFormatSpec(FormatSpec $format_spec): void
-    {
-        $this->format_spec = $format_spec;
-    }
-
-    /** Packed four-bit palette codes, rows padded to a byte: what a Surface ePaper framebuffer in this spec stores. */
-    public function generateFormatSpec(): FormatSpec
-    {
-        return new FormatSpec(
-            PixelFormat::ROW_MAJOR,
-            BitDepth::B4,
-            ScanDirection::TOP_TO_BOTTOM,
-            BitOrder::MSB_FIRST,
-            palette: new ChannelPalette(
-                new ChannelSpec(EInkColor::BLACK->value, code: Spectra6Ink::BLACK->value),
-                new ChannelSpec(EInkColor::WHITE->value, code: Spectra6Ink::WHITE->value),
-                new ChannelSpec(EInkColor::YELLOW->value, code: Spectra6Ink::YELLOW->value),
-                new ChannelSpec(EInkColor::RED->value, code: Spectra6Ink::RED->value),
-                new ChannelSpec(EInkColor::BLUE->value, code: Spectra6Ink::BLUE->value),
-                new ChannelSpec(EInkColor::GREEN->value, code: Spectra6Ink::GREEN->value),
-            ),
-        );
-    }
-
     /**
-     * Write a whole frame packed per formatSpec(): rows of ceil(width / 2) bytes. The panel shows it on refresh().
+     * A whole picture, row by row, three bytes a pixel as layout() says: blue, green, red. Each pixel becomes the
+     * nearest ink, or a dithered mix when the configuration says so. The paper changes on refresh().
      *
      * @param  list<int>  $raw_data
      *
-     * @throws Spectra6Exception for anything but the whole panel, or the wrong byte count
+     * @throws Spectra6Exception for a part of the picture or a wrong byte count, while a refresh is running or the panel is
+     *                      asleep, all before anything is sent; or when the bus refuses
      */
     public function transmit(int $origin_x, int $origin_y, array $raw_data, ?int $frame_width = null, ?int $frame_height = null): void
     {
-        $width = $frame_width ?? $this->width();
-        $height = $frame_height ?? $this->height();
-
-        if ($origin_x !== 0 || $origin_y !== 0 || $width !== $this->width() || $height !== $this->height()) {
-            throw Spectra6Exception::wholeFrameOnly($origin_x, $origin_y, $width, $height, $this->width(), $this->height());
-        }
-
-        $expected = intdiv($width + 1, 2) * $height;
-
-        if (count($raw_data) !== $expected) {
-            throw Spectra6Exception::wrongByteCount($expected, count($raw_data));
-        }
-
-        $this->sendCommand(Spectra6OpCode::DATA_START_TRANSMISSION, array_values($raw_data));
+        $this->ensureWholePicture($origin_x, $origin_y, $frame_width, $frame_height, count($raw_data));
+        $this->ensureReady();
+        // In pieces, since every byte is an argument of its own and a picture has hundreds of thousands.
+        $this->sendPicture(implode('', array_map(static fn (array $bytes): string => pack('C*', ...$bytes), array_chunk($raw_data, 4096))));
     }
 
     /**
-     * Power on, the refresh booster setting, display refresh (0x12 0x00), power off; BUSY is waited out after each
-     * step. FULL only.
+     * transmit(), with the picture's bytes at [address, length] spans in this process, in order. They are copied into a
+     * buffer of the panel's own with ext-posi's memcpy() and read back from it, so the memory must stay valid until
+     * this returns.
+     *
+     * @param  list<array{0: int, 1: int}>  $spans
+     *
+     * @throws Spectra6Exception as transmit(); when ext-posi is not loaded; or for a span with no length
      */
-    public function refresh(RefreshMode $mode = RefreshMode::FULL): void
+    public function transmitFrom(int $origin_x, int $origin_y, array $spans, ?int $frame_width = null, ?int $frame_height = null): void
     {
-        if ($mode !== RefreshMode::FULL) {
-            throw Spectra6Exception::unsupportedRefreshMode($mode);
+        $total = 0;
+
+        foreach ($spans as [, $length]) {
+            if ($length < 1) {
+                throw Spectra6Exception::emptySpan($length);
+            }
+
+            $total += $length;
         }
 
-        $this->powerOn();
-        $this->sendCommand(Spectra6OpCode::BOOSTER_SOFT_START, $this->config()->get('refresh_booster')->toBytes());
-        usleep(200_000);
-        $this->sendCommand(Spectra6OpCode::DISPLAY_REFRESH, [0x00]);
-        $this->waitUntilIdle();
-        $this->powerOff();
+        $this->ensureWholePicture($origin_x, $origin_y, $frame_width, $frame_height, $total);
+        $this->ensureReady();
+
+        if (! function_exists('posi_mem_alloc') || ! function_exists('memcpy') || ! function_exists('posi_mem_read')) {
+            throw Spectra6Exception::cannotReadMemory();
+        }
+
+        $this->gathered ??= posi_mem_alloc($total);
+        $at = 0;
+
+        foreach ($spans as [$address, $length]) {
+            memcpy($this->gathered + $at, $address, $length);
+            $at += $length;
+        }
+
+        $this->sendPicture(posi_mem_read($this->gathered, $total));
     }
 
-    /** Release DC, RST, BUSY and PWR. The bus belongs to its driver and stays open; the panel keeps its image. */
+    /**
+     * A whole frame already in Spectra6Ink codes, as the panel's memory holds it and the controller scans it, whatever the
+     * orientation: four bits a pixel, two pixels to a byte with the left one in the high bits, rows filled up to a byte.
+     *
+     * @throws Spectra6Exception for a wrong byte count, while a refresh is running or the panel is asleep; or when the bus
+     *                      refuses
+     */
+    public function transmitInks(string $frame): void
+    {
+        $expected = intdiv($this->props->get('width') + 1, 2) * $this->props->get('height');
+
+        if (strlen($frame) !== $expected) {
+            throw Spectra6Exception::wrongByteCount($expected, strlen($frame));
+        }
+
+        $this->ensureReady();
+        $this->sendCommand(Spectra6OpCode::DATA_START_TRANSMISSION, $frame);
+    }
+
+    /**
+     * On boots the panel if it is asleep. Off waits for a refresh that is running, then puts the panel to sleep; paper
+     * keeps its picture without power, so the last one stays to be seen.
+     */
+    public function setDisplay(bool $on): void
+    {
+        $on ? $this->boot() : $this->sleep();
+    }
+
+    /** Release DC, RST, BUSY and PWR. The bus belongs to its driver and stays open; the panel keeps its picture. */
     public function close(): void
     {
         $this->transport->close();
+    }
+
+    /** Frees the buffer a picture in memory was gathered into. */
+    public function __destruct()
+    {
+        if (! is_null($this->gathered)) {
+            posi_mem_free($this->gathered);
+            $this->gathered = null;
+        }
+    }
+
+    private function sendPicture(string $picture): void
+    {
+        $this->sendCommand(Spectra6OpCode::DATA_START_TRANSMISSION, $this->encoder->encode($picture));
+    }
+
+    /** @throws Spectra6Exception for a part of the picture, or a byte count other than the whole picture's */
+    private function ensureWholePicture(int $x, int $y, ?int $width, ?int $height, int $given): void
+    {
+        $width ??= $this->width();
+        $height ??= $this->height();
+
+        if ($x !== 0 || $y !== 0 || $width !== $this->width() || $height !== $this->height()) {
+            throw Spectra6Exception::wholeFrameOnly($x, $y, $width, $height, $this->width(), $this->height());
+        }
+
+        $expected = $width * $height * 3;
+
+        if ($given !== $expected) {
+            throw Spectra6Exception::wrongByteCount($expected, $given);
+        }
     }
 }

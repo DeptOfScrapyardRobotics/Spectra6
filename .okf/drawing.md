@@ -1,10 +1,10 @@
 ---
 type: Guide
 title: Drawing and refreshing
-description: The four-bit FormatSpec, transmit(), the refresh sequence, sleep, timings.
-tags: [drawing, formatspec, transmit, refresh, epaper]
+description: BGR888 pictures made into ink codes, orientation, dithering, background refresh, sleep, timings.
+tags: [drawing, orientation, dither, transmit, refresh, epaper]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-05T05:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-22T02:50:00Z }
 sources:
   - id: panel
     resource: src/Spectra6.php
@@ -14,21 +14,21 @@ sources:
     title: Spectra6Ink
 ---
 
-# FormatSpec
+# Pictures
 
-`ROW_MAJOR`, `B4`, `MSB_FIRST`, palette with codes: BLACK 0, WHITE 1, YELLOW 2, RED 3, BLUE 5, GREEN 6.[^ink] Two pixels a byte, left in the high nibble, rows padded to a byte. Surface's `epaper()` framebuffer in this spec stores exactly that and starts as paper (`11`); checked: `K W Y R B G` → `01 23 56`.
+`layout()` is `BGR888`: `transmit()` and `transmitFrom()` take whole pictures of three bytes a pixel.[^panel] `Spectra6InkEncoder` maps each pixel to its nearest ink, or dithers (Floyd-Steinberg), walking the picture in the controller's scan order. Frame: four bits a pixel, left one in the high nibble.[^ink] `transmitInks()` takes that frame as it is.
 
-# transmit()
+# Orientation
 
-Whole frames only (origin 0, 0; full size), else `wholeFrameOnly`; bytes = ceil(w / 2) × h; `10` + frame.[^panel]
+The controller cannot turn a picture, so the encoder does. The resolution register keeps the scanned size (400 × 600). Written with the turned size, the controller reads rows of the wrong length: the picture comes out in interleaved copies on part of the glass, and the refresh time changes with the number of rows.
 
-# refresh() / sleep()
+# Refresh
 
-`refresh()`: `04` + BUSY → `06` refresh booster (`6F 1F 17 27`) → 200 ms → `12 00` + BUSY → `02 00` + BUSY. Every BUSY wait settles 200 ms after BUSY rises, as the vendor does. PARTIAL → `unsupportedRefreshMode`. `sleep()` → `07 A5`; next `boot()` resets.
+Power on, refresh, power off, each followed by BUSY. The refresh is watched from the fall of BUSY. Over in under `shortest_refresh_ms` → `refreshTooShort`; BUSY never falling → `refreshDidNotBegin`. PARTIAL → `unsupportedRefreshMode`. `refresh_cooldown_ms` (180 000) is the least time from one refresh's start to the next's: sooner, or while one runs, `startRefresh()` answers false with nothing sent, `refresh()` does nothing, and `readyToRefresh()` is false. Nothing throws for it. `sleep()` finishes a running refresh, then `07 A5`; the next `boot()` resets.
 
 # Live reference
 
-Pi 5, 10 MHz, 400 × 600: frame built and packed through Surface 377 ms (120 000 bytes), transmit 107 ms, refresh 20.1 s; six colour bands, white marker and black border as drawn.
+Raspberry Pi, 10 MHz, through Topside with Blend2D and libyuv: two refreshes, with a frame presented and replaced in between, end 41 s after the first; the loop kept a 50 ms beat throughout.
 
 [^panel]: Spectra6
 [^ink]: Spectra6Ink

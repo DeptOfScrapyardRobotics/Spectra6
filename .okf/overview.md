@@ -1,11 +1,11 @@
 ---
 type: Package
 title: dept-of-scrapyard-robotics/spectra6
-description: Spectra 6 ePaper driver for scrapyard-io/framework 0.10 — identity, requires, boot, errors.
+description: Spectra 6 ePaper driver for scrapyard-io/framework 0.12 — identity, requires, boot, errors.
 resource: composer.json
 tags: [spectra6, e6, epaper, e-ink, display, spi, package]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-05T05:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-22T02:50:00Z }
 sources:
   - id: panel
     resource: src/Spectra6.php
@@ -23,13 +23,13 @@ sources:
 
 # Identity
 
-`dept-of-scrapyard-robotics/spectra6` **0.10.0**, alias `dev-main` → `0.10.x-dev`, namespace `DeptOfScrapyardRobotics\Displays\Spectra6`, provider `Providers\Spectra6ServiceProvider`, catalog slug `spectra6`. New in 0.10, from the 0.1.0 package (7.3 inch sequence)[^old] and Waveshare's 4 inch (E) driver.[^vendor] The scaffold's `ScrapyardIO\Displays\ePaper\Spectra6` namespace was replaced with the DOSR one.
+`dept-of-scrapyard-robotics/spectra6` **0.12.0**, alias `dev-main` → `0.12.x-dev`, namespace `DeptOfScrapyardRobotics\Displays\Spectra6`, provider `Providers\Spectra6ServiceProvider`, catalog slug `spectra6`. New in 0.10, from the 0.1.0 package (7.3 inch sequence)[^old] and Waveshare's 4 inch (E) driver.[^vendor] The scaffold's `ScrapyardIO\Displays\ePaper\Spectra6` namespace was replaced with the DOSR one.
 
-Requires split components only: `gpio/contracts`, `gpio/integrated-circuits`, `venusian-surface/contracts`, `venusian-voyager/nuts-and-bolts`, `venusian-voyager/vessel`.
+Requires split components only: `gpio/contracts`, `gpio/integrated-circuits`, `gpio/nuts-and-bolts`, `venusian-voyager/nuts-and-bolts`, `venusian-voyager/vessel`.
 
 # Shape
 
-`Spectra6` = `Bootable` + `DisplayPanel` + `RefreshesOnCommand`.[^panel] Not `WindowAddressable`, not `Switchable`. Full refresh only.
+`Spectra6` = `Bootable` + `RefreshesInBackground` + `StatesLayout` + `Switchable` + `TransmitsFromMemory`.[^panel] Not `WindowAddressable` (whole pictures). Full refresh only. The refresh is a generator of steps: `startRefresh()` takes the first, `refreshing()` the next, `refresh()` all of them.
 
 # Boot
 
@@ -37,7 +37,7 @@ PWR on → RST high 20 / low 2 / high 20 ms → BUSY (+200 ms settle) → 30 ms 
 
 # Errors
 
-`Spectra6Exception` → `CircuitException`: `busyTimeout`, `spiWriteFailed`, `wholeFrameOnly`, `wrongByteCount`, `unsupportedRefreshMode`, `invalidGeometry`, `invalidRegisterValue`, `invalidProperty`, `notConnected`, `incompletePin`, `invalidSpiMode`, `invalidSpiClock`, `wrongSpiMode`, `invalidPacketSize`.
+`Spectra6Exception` → `CircuitException`: `busyTimeout`, `spiWriteFailed`, `wholeFrameOnly`, `wrongByteCount`, `unsupportedRefreshMode`, `invalidGeometry`, `invalidRegisterValue`, `invalidProperty`, `notConnected`, `incompletePin`, `invalidSpiMode`, `invalidSpiClock`, `wrongSpiMode`, `invalidPacketSize`, `notBooted`, `stillRefreshing`, `refreshDidNotBegin`, `refreshTooShort`, `emptySpan`, `cannotReadMemory`.
 
 [^panel]: Spectra6
 [^bootstrap]: Spectra6Bootstrap

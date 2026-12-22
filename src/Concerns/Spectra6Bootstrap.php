@@ -45,7 +45,6 @@ trait Spectra6Bootstrap
     {
         $config = $this->config();
 
-        $this->transport()->maxPacketSize($config->get('max_packet_size'));
         $this->transport()->power(true);
         $this->transport()->reset();
         $this->waitUntilIdle();
@@ -61,7 +60,7 @@ trait Spectra6Bootstrap
         $this->setTCON($config->get('tcon'));
         $this->setPLLControl($config->get('pll_control'));
         $this->setVcomDataInterval($config->get('vcom_data_interval'));
-        $this->setResolution($this->width(), $this->height());
+        $this->setResolution($config->get('width'), $config->get('height'));
         $this->writeVendorRegister(Spectra6VendorRegister::POWER_SAVING);
         $this->writeVendorRegister(Spectra6VendorRegister::TEMPERATURE_SENSOR_ENABLE);
         $this->waitUntilIdle();

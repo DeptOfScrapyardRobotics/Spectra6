@@ -4,7 +4,7 @@ title: Connecting a Spectra 6 panel
 description: conjure() and the spi() factory, DC / RST / BUSY / PWR, the Waveshare HAT pinout, building the transport by hand.
 tags: [spi, transport, dc, rst, busy, pwr, conjure]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-05T05:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-22T02:50:00Z }
 sources:
   - id: factory
     resource: src/Concerns/ConjuresSpectra6.php
@@ -16,7 +16,7 @@ sources:
 
 # spi()
 
-`Spectra6::spi(driver, device, dc, rst, busy, pwr = [], chip_select = 0, mode = 0, speed = 10_000_000, width = null, height = null, boot_now = true)`[^factory] — mode 0–3 and speed ≥ 1 checked before the bus; unconnected bus opened in `mode`, shared bus in another mode refused; chip select clocked at `speed`; DC, RST, BUSY, then PWR when `enabled`. `conjure('spectra6')` passes `circuits.spectra6` keys.
+`Spectra6::spi(driver, device, dc, rst, busy, pwr = [], chip_select = 0, mode = 0, speed = 10_000_000, panel = [], boot_now = true)`[^factory] — mode 0–3 and speed ≥ 1 checked before the bus; unconnected bus opened in `mode`, shared bus in another mode refused; chip select clocked at `speed`; DC, RST, BUSY, then PWR when `enabled`. `conjure('spectra6')` passes `circuits.spectra6` keys.
 
 # Waveshare 4 inch (E) HAT
 

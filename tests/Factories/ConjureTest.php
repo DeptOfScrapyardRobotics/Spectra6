@@ -56,12 +56,20 @@ it('leaves PWR alone when it is not enabled', function (): void {
 });
 
 it('takes the panel size and clock from config', function (): void {
-    $bench = quadBench(quadWiring(['configs' => ['spi' => ['width' => 480, 'height' => 800, 'speed' => 4_000_000]]]));
+    $bench = quadBench(quadWiring(['configs' => ['spi' => ['panel' => ['width' => 480, 'height' => 800], 'speed' => 4_000_000]]]));
 
     $panel = $bench['app']->make('circuit')->conjure('spectra6');
 
     expect([$panel->width(), $panel->height()])->toBe([480, 800])
         ->and($bench['spi']->slaves['ft232h:0']->clock())->toBe(4_000_000);
+});
+
+it('sends data in packets of the configured size', function (): void {
+    $bench = quadBench(quadWiring(['configs' => ['spi' => ['panel' => ['max_packet_size' => 2]]]]));
+
+    $bench['app']->make('circuit')->conjure('spectra6');
+
+    expect(max(array_map(fn (array $write): int => count($write[1]), $bench['spi']->slaves['ft232h:0']->writes)))->toBe(2);
 });
 
 it('refuses a clock below 1 Hz or a mode that does not exist before touching the bus', function (array $spi, string $message): void {

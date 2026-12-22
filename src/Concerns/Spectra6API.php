@@ -21,23 +21,25 @@ trait Spectra6API
 {
     abstract public function config(): Spectra6Configuration;
 
+    abstract protected function ensureNotRefreshing(): void;
+
+    abstract protected function finishRefresh(): void;
+
     abstract public function transport(): Spectra6DataTransport;
 
-    protected function sendCommand(Spectra6OpCode $register, array $command_data = []): int
+    /** @throws Spectra6Exception while a refresh is running, when the controller takes no command; or when the bus refuses */
+    protected function sendCommand(Spectra6OpCode $register, array|string $command_data = []): int
     {
+        $this->ensureNotRefreshing();
+
         return $this->transport()->command($register->value, $command_data);
     }
 
     /** One vendor register with its fixed payload. */
     public function writeVendorRegister(Spectra6VendorRegister $register): void
     {
+        $this->ensureNotRefreshing();
         $this->transport()->command($register->value, $register->payload());
-    }
-
-    /** @throws Spectra6Exception when BUSY stays low past busy_timeout_ms */
-    public function waitUntilIdle(): void
-    {
-        $this->transport()->waitUntilIdle($this->config()->get('busy_timeout_ms'));
     }
 
     public function setPanelSetting(Spectra6PanelSetting $setting): void
@@ -101,11 +103,16 @@ trait Spectra6API
     }
 
     /**
-     * Deep sleep. The panel keeps showing its image; only a hardware reset wakes the controller, so the next boot()
-     * runs the whole sequence again. Each refresh already ends powered off.
+     * Deep sleep, once a refresh that is running has finished. The panel keeps showing its picture; only a hardware
+     * reset wakes the controller, so the next boot() runs the whole sequence again. A refresh already ends powered off.
      */
     public function sleep(): void
     {
+        if (! $this->hasBooted()) {
+            return;
+        }
+
+        $this->finishRefresh();
         $this->sendCommand(Spectra6OpCode::DEEP_SLEEP, [Spectra6DeepSleepCheck::CODE->value]);
         $this->booted = false;
     }

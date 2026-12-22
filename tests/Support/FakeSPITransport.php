@@ -15,6 +15,12 @@ final class FakeSPITransport extends SPITransport
 
     public bool $released = false;
 
+    /** The panel's BUSY line, which its refresh command (0x12) pulls low; null leaves the line alone. */
+    public ?FakeBusyPin $busy = null;
+
+    /** How many reads BUSY stays low for once a refresh has begun. */
+    public int $refresh_reads = 3;
+
     public function __construct(public ?FakeOutputPin $dc = null, int $chip_select = 0)
     {
         parent::__construct($chip_select);
@@ -44,6 +50,10 @@ final class FakeSPITransport extends SPITransport
     {
         $bytes = is_array($data) ? array_values($data) : array_values(unpack('C*', $data));
         $this->writes[] = [is_null($this->dc) ? 'raw' : ($this->dc->state ? 'data' : 'cmd'), $bytes];
+
+        if (end($this->writes) === ['cmd', [0x12]] && ! is_null($this->busy)) {
+            $this->busy->script = array_fill(0, $this->refresh_reads, false);
+        }
 
         return $this->answer ?? count($bytes);
     }
